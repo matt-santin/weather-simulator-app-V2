@@ -2,7 +2,8 @@
 
 Séries journalières sur la France (Tmoy = (Tn + Tx)/2, moyenne de surface), Tx maximal de toutes les mailles,
 écarts régionaux de tas (nord-ouest, sud-est et Alpes), pluie annuelle du quart nord-est, maximum annuel de
-la pluie journalière (RX1day) moyenné sur les mailles. Écrit figures/climat/france_meteofrance_*.csv.
+la pluie journalière (RX1day) moyenné sur les mailles. Écrit figures/climat/france_meteofrance_{jour,annee}_
+<modèle>.csv, le modèle lu dans le stockage (france_agregats.modele) ; suffixe _RCA4 : EC-EARTH / RCA4.
 """
 import warnings
 
@@ -10,7 +11,7 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 
-from france_agregats import BOX, Z, poids
+from france_agregats import BOX, Z, modele, poids
 
 warnings.filterwarnings("ignore")
 REGIONS = {  # boîtes en degrés, appliquées aux mailles françaises
@@ -64,7 +65,8 @@ for groupe in ("era5", "cordex"):
     del pr, an
     print(groupe, "précipitations", flush=True)
 
-pd.DataFrame(jour).to_csv("figures/climat/france_meteofrance_jour.csv", float_format="%.3f")
+TAG = modele()
+pd.DataFrame(jour).to_csv(f"figures/climat/france_meteofrance_jour_{TAG}.csv", float_format="%.3f")
 pd.DataFrame(annee, columns=["source", "grandeur", "annee", "valeur"]).to_csv(
-    "figures/climat/france_meteofrance_annee.csv", index=False, float_format="%.3f")
+    f"figures/climat/france_meteofrance_annee_{TAG}.csv", index=False, float_format="%.3f")
 print("écrit")

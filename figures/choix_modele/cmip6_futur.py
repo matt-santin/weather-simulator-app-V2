@@ -5,7 +5,7 @@ TRACC (+1,4, +2,1, +3,4 K) atteints quand la moyenne glissante sur 20 ans (centr
 année centrale, convention pandas) de la température annuelle les dépasse.
 
 Sources : ICON brut (1976-2100), RCA4 brut (1976-2100, lu sur le LaCie), RCA4 corrigé (cordex010,
-figures/climat/france_agregats.csv), ERA5-Land (1976-2025). Les écarts à 1976-2005 sont pris dans
+figures/climat/france_agregats_RCA4.csv), ERA5-Land (1976-2025). Les écarts à 1976-2005 sont pris dans
 chaque source : le biais moyen s'annule, seul le réchauffement compte.
 
 Écrit figures/choix_modele/cmip6_futur.csv (séries annuelles) et affiche les tableaux.
@@ -55,7 +55,7 @@ if __name__ == "__main__":
                 series[(src, "Tx_JJA")] = ete
             print(f"{src} {var}: {n} mailles, {an.index.min()}-{an.index.max()}", flush=True)
 
-    ag = pd.read_csv("figures/climat/france_agregats.csv")
+    ag = pd.read_csv("figures/climat/france_agregats_RCA4.csv")
     ag = ag[(ag.source == "cordex010") & (ag.variable.isin(["tas", "tasmax"]))]
     for var, sai, nom in [("tas", "AN", "tas_AN"), ("tas", "JJA", "tas_JJA"), ("tasmax", "JJA", "Tx_JJA")]:
         x = ag[(ag.variable == var) & (ag.saison == sai)].set_index("annee").valeur

@@ -2,7 +2,8 @@
 
 Par maille et par année : jours de très forte chaleur (Tx >= 35 °C), nuits chaudes (Tn > 20 °C), jours de gel
 (Tn < 0 °C), Tx de la journée la plus chaude ; puis moyenne sur la France pondérée par la surface.
-Grille 0,1° : era5land 1970-2025, cordex010 1970-2100. Écrit figures/climat/france_indicateurs.csv.
+Grille 0,1° : era5land 1970-2025, cordex010 1970-2100. Écrit figures/climat/france_indicateurs_<modèle>.csv,
+le modèle lu dans le stockage (france_agregats.modele) ; france_indicateurs_RCA4.csv : EC-EARTH / RCA4.
 """
 import warnings
 from pathlib import Path as P
@@ -10,10 +11,10 @@ from pathlib import Path as P
 import pandas as pd
 import xarray as xr
 
-from france_agregats import BOX, Z, poids  # même contour, mêmes poids
+from france_agregats import BOX, Z, modele, poids  # même contour, mêmes poids
 
 warnings.filterwarnings("ignore")
-OUT = P("figures/climat/france_indicateurs.csv")
+OUT = P(f"figures/climat/france_indicateurs_{modele()}.csv")
 
 lignes = []
 for groupe in ("era5land", "cordex010"):

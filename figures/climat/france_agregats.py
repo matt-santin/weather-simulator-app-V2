@@ -3,7 +3,9 @@
 tas, tasmax, tasmin : grille 0,1° (era5land 1970-2025, cordex010 1970-2100), moyennes annuelles et saisonnières.
 pr : grille 0,25° (era5 1970-2025, cordex 1970-2100), cumuls saisonniers (mm), hiver = décembre de l'année
 précédente à février. Moyennes pondérées par la surface des mailles ; contour Natural Earth 1:50m.
-Écrit figures/climat/france_agregats.csv (une ligne par source, variable, année, saison).
+Écrit figures/climat/france_agregats_<modèle>.csv (une ligne par source, variable, année, saison), le modèle
+lu dans le stockage (attribut simulation, voir modele()) : un fichier ne peut pas être pris pour un autre
+modèle que le sien. france_agregats_RCA4.csv : EC-EARTH / RCA4, servi jusqu'au 10/10/2026.
 """
 import json
 import urllib.request
@@ -19,7 +21,16 @@ warnings.filterwarnings("ignore")
 NE = P("data/fixed/ne_50m_admin_0_countries.geojson")
 URL = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_50m_admin_0_countries.geojson"
 Z = "data/serve/point.zarr"
-OUT = P("figures/climat/france_agregats.csv")
+TAG = {"RCA4": "RCA4", "ICON-CLM": "MPI"}  # modèle régional : suffixe des fichiers (comme txx_paris_lyon.py)
+
+
+def modele(groupe="cordex010"):
+    """Suffixe des sorties : le modèle régional que sert le stockage, lu dans l'attribut simulation."""
+    sim = xr.open_zarr(Z, group=groupe, consolidated=False).tas.attrs["simulation"]
+    return TAG[sim["regional"]]
+
+
+OUT = P(f"figures/climat/france_agregats_{modele()}.csv")
 BOX = dict(latitude=slice(51.6, 41.2), longitude=slice(-5.6, 9.8))
 SAISONS = {12: "DJF", 1: "DJF", 2: "DJF", 3: "MAM", 4: "MAM", 5: "MAM",
            6: "JJA", 7: "JJA", 8: "JJA", 9: "SON", 10: "SON", 11: "SON"}
