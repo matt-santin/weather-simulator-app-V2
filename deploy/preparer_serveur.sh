@@ -70,6 +70,8 @@ echo "== 4. Python $PYTHON"
 command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin sh
 # Python hors de /home : le service n'a pas accès aux dossiers personnels.
 install -d -o meteo -g meteo "$RACINE/python"
+# uv cherche ses réglages dans le dossier courant : pas /root, fermé à meteo.
+cd "$RACINE"
 [ -x "$RACINE/venv/bin/python" ] || \
   sudo -u meteo env UV_PYTHON_INSTALL_DIR="$RACINE/python" uv venv --python "$PYTHON" "$RACINE/venv"
 
