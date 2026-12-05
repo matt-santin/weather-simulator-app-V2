@@ -8,7 +8,7 @@ L'idée de ce projet est de créer une application permettant de voir à quoi po
 
 ## Résumé de la V1
 
-La première version du projet a été déployée à l'adresse suivante : https://weathersimulatorb44c76e3-weather-simulator.functions.fnc.fr-par.scw.cloud/resultats?lieu=Grenoble&lat=45.17869&lon=5.71479&debut=2044-06-21&fin=2044-09-20
+La première version du projet a été déployée sur Scaleway Serverless Containers (`fr-par`), du 16/09/2026 au 01/12/2026. Elle a été supprimée le 01/12/2026 (espace de conteneurs et registre d'images, vérifiés vides) ; son adresse ne répond plus. Le code reste sur GitHub.
 
 Elle a rempli tous ses objectifs, mais il faudrait désormais aller plus loin : comparer la séquence météo affichée avec les normales de la même période, afficher des cartes de séquences météo, intégrer les risques associés à la météo, etc. La version actuelle est limitée par le quota API de la source de données, Open-Meteo. Ces améliorations sont impossibles à réaliser dans le cadre de la V1 : un utilisateur lambda serait vite bloqué par le quota dès l'affichage d'une carte.
 
@@ -164,7 +164,35 @@ Reste seulement sur le Mac : `data/era5/_test` (janvier 1970, tests). `data/cord
 
 Le déploiement de l'application pose de nouvelles problématiques vis-à-vis de la V1 : cette dernière pèse en tout et pour tout quelques Mo, chaque requête quelques ko. Cette V2 exploite sa propre base de données, dont l'ordre de grandeur est le To. Le site utilisera toujours quelques ko pour les fonctionnalités de base (affichage d'une séquence météo), mais les améliorations de la V2 seront plus lourdes, comme les cartes (potentiellement quelques Mo). Il faut donc soigneusement choisir l'infrastructure afin d'assurer un fonctionnement efficace sans dérapage financier lors du déploiement. 
 
-Cette étape sera discutée plus en détail lorsque la V2 sera plus avancée en local. 
+## Mise en ligne (05/12/2026)
+
+Le site est en ligne à https://meteo2100.fr. Étapes, mises à jour et arrêt : `docs/deploiement.md`.
+
+| Élément | Choix |
+|---|---|
+| Hébergeur | Scaleway, projet `meteo2100` |
+| Machine | instance DEV1-S (2 vCPU, 2 Go), `fr-par-1`, Ubuntu 24.04, nom `meteo2100` |
+| Adresse | IPv4 flexible 51.15.212.18 |
+| Disques | 20 Go SSD local (système) ; volume Block de 100 Go pour les données (`/srv/meteo2100/data`, 80 Go occupés, 6,5 Go libres) |
+| Logiciel | nginx (HTTPS, limites par adresse IP) devant uvicorn (2 processus), service systemd `meteo2100` |
+| Domaines | `meteo2100.fr` adresse principale ; `www.meteo2100.fr`, `meteo2100.eu`, `www.meteo2100.eu` redirigent vers elle (enregistrements A dans Domains & DNS de Scaleway) |
+| HTTPS | Let's Encrypt par certbot, renouvellement automatique, sans adresse e-mail |
+| Accès | clé SSH du Mac seulement (mots de passe coupés) ; utilisateur `meteo` pour les envois, `root` pour l'administration |
+| Coût | environ 21 € HT par mois (22 € au 01/01/2027) ; alerte de consommation à 30 € par mois |
+
+Le code envoyé est celui du dernier commit (`deploy/envoyer.sh code`). Les dépendances du serveur sont toutes figées dans `requirements-server.txt` et installées par `uv pip sync` : le 05/12/2026, une dépendance indirecte non figée (`opentelemetry-api` 1.46.0) a cassé fastapi au premier démarrage.
+
+Les données ont été envoyées depuis le Mac en 10 heures environ (2 Mo/s en moyenne). Une mise à jour partielle ne transfère que les fichiers changés. Un changement complet de données (nouveau modèle) ne tient pas sur le volume : passer par un second volume temporaire, agrandir le volume (irréversible) ou couper le site pendant l'envoi.
+
+Non retenu :
+- Serverless Containers (V1) : le site lit 80 Go de stockages sur disque ;
+- Object Storage et CDN : gardés pour le passage au monde entier (lecture des zarr sur S3 et cartes précalculées à adapter dans `src/app/store.py` et `src/app/maps.py`) ;
+- couper CORDEX avant 2027 pour alléger l'envoi : la neige au sol lit CORDEX sur 1991-2020 ; seuls `era5/psl` et `cordex/psl` de `point.zarr` ne sont pas envoyés ;
+- instances General Purpose (au moins deux fois plus chères) ; DEV1 retenue malgré l'absence de SLA ; PLAY2 non comparées ;
+- Amsterdam (`nl-ams-1`) : solution de repli quand la console refusait l'IPv4 à Paris ; la création par la ligne de commande (`scw`) a réussi en `fr-par-1` ;
+- instance en IPv6 seule : site inaccessible depuis une partie des réseaux.
+
+Reste ouvert : facturation du trafic sortant (question au support sans réponse, à vérifier sur la première facture) ; statistiques de visites (GoAccess sur le journal de nginx recommandé, pas Google Analytics).
 
 # À faire
 
