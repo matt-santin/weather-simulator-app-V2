@@ -54,7 +54,8 @@ envoyer_code() {
   git archive HEAD src web deploy requirements-server.txt | tar -x -C "$tmp"
   echo "Code : commit $(git rev-parse --short HEAD)"
   rsync -a --delete "$tmp/" "$HOTE:$RACINE/app/"
-  ssh "$HOTE" "VIRTUAL_ENV=$RACINE/venv uv pip install -q -r $RACINE/app/requirements-server.txt"
+  # sync : l'environnement devient exactement la liste (versions figées, rien de plus).
+  ssh "$HOTE" "VIRTUAL_ENV=$RACINE/venv uv pip sync -q $RACINE/app/requirements-server.txt"
 }
 
 envoyer_donnees() {

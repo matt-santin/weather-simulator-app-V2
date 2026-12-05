@@ -1,6 +1,38 @@
 # Le serveur du site (src/app) : rien d'autre n'est nécessaire pour le faire tourner.
-# Versions de l'environnement où il a été testé (Python 3.14, 13/11/2026).
+# Toutes les versions sont figées, dépendances indirectes comprises, telles
+# qu'elles sont dans l'environnement où le site a été testé (Python 3.14,
+# VirtualEnv/weather_simulator_v2). Le 5/12/2026, opentelemetry-api 1.46.0,
+# prise à sa dernière version faute d'être figée, a cassé fastapi en ligne.
+# Pour monter une version : la changer ici, tester en local, puis
+# deploy/envoyer.sh meteo@<adresse> code.
+
+# Demandés par le site
 fastapi==0.142.2
 numpy==2.5.3
 uvicorn[standard]==0.54.0
 zarr==3.4.0
+
+# Dépendances indirectes
+annotated-doc==0.0.5
+annotated-types==0.8.0
+anyio==4.15.1
+click==8.5.0
+donfig==0.8.1.post1
+google-crc32c==1.8.0
+h11==0.16.0
+httptools==0.8.0
+idna==3.20
+msgspec==0.21.1
+numcodecs==0.17.0
+opentelemetry-api==1.45.0
+packaging==26.3
+pydantic==2.13.5
+pydantic-core==2.46.5
+python-dotenv==1.2.3
+pyyaml==6.0.3
+starlette==1.7.0
+typing-extensions==4.16.0
+typing-inspection==0.4.4
+uvloop==0.22.1
+watchfiles==1.3.0
+websockets==17.1
