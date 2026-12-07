@@ -1,0 +1,6 @@
+variable,saut_origine,saut_couture,rapport_median,corr_origine,corr_couture
+tas,1.611,3.475,2.118,0.782,0.064
+tasmax,1.824,3.764,2.039,0.762,0.077
+pr,4.116,4.775,1.133,0.249,-0.026
+psl,8.169,18.598,2.305,0.790,0.016
+soil,0.907,7.082,7.512,0.988,0.007
