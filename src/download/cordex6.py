@@ -3,11 +3,13 @@
     python -m src.download.cordex6 tas tasmax tasmin --years 2006-2025
     python -m src.download.cordex6 sftlf orog
     python -m src.download.cordex6 tas --years 2006-2025 --dry
+    python -m src.download.cordex6 tas --years 2015-2100 --scenario ssp585
 
 Run from the repo root. No account needed. The run is MPI-ESM1-2-HR r1i1p1f1
 driving ICON-CLM-202407-1-1 (CLMcom-DWD) on EUR-12, rotated pole at 0.11 deg
 (choice: docs/choix_modele_cmip6.md):
-historical up to 2014, SSP3-7.0 from 2015. The CDS does not offer CORDEX-CMIP6
+historical up to 2014, SSP3-7.0 from 2015 (--scenario ssp585 for SSP5-8.5,
+kept for the reordered year calendar, figures/climat/calendrier_tracc.py). The CDS does not offer CORDEX-CMIP6
 (checked 2026-10-04), so files come from the ESGF node of DKRZ, found through
 the ESGF STAC catalogue.
 
@@ -44,7 +46,7 @@ RUN = {
     "version_realization": "v1-r1",
 }
 SWITCH = 2015
-SCENARIO = "ssp370"
+SCENARIO = "ssp370"  # default; --scenario picks another
 FIXED = {"sftlf", "orog", "areacella", "sftgif", "sftlaf", "sfturf", "mrsofc", "rootd"}
 TRIES = 10
 MIN_FREE = 20e9
@@ -97,7 +99,7 @@ def span(name: str) -> tuple[int, int]:
     return int(start[:4]), int(end[:4])
 
 
-def search(variable: str, first: int, last: int) -> list[dict]:
+def search(variable: str, first: int, last: int, scenario: str = SCENARIO) -> list[dict]:
     if variable in FIXED:
         items = query("historical", "fx", variable)
         files = [f for i in items for f in files_of(i)]
@@ -106,7 +108,7 @@ def search(variable: str, first: int, last: int) -> list[dict]:
         return files
     out = []
     for experiment, lo, hi in (("historical", first, min(last, SWITCH - 1)),
-                               (SCENARIO, max(first, SWITCH), last)):
+                               (scenario, max(first, SWITCH), last)):
         if lo > hi:
             continue
         items = query(experiment, "day", variable)
@@ -152,8 +154,8 @@ def fetch(f: dict) -> None:
     part.rename(target)
 
 
-def parse(argv: list[str]) -> tuple[list[str], int, int, bool]:
-    variables, first, last, dry = [], 1970, 2100, False
+def parse(argv: list[str]) -> tuple[list[str], int, int, bool, str]:
+    variables, first, last, dry, scenario = [], 1970, 2100, False, SCENARIO
     it = iter(argv)
     for a in it:
         if a == "--years":
@@ -162,21 +164,23 @@ def parse(argv: list[str]) -> tuple[list[str], int, int, bool]:
             first, last = int(lo), int(hi or lo)
         elif a == "--dry":
             dry = True
+        elif a == "--scenario":
+            scenario = next(it)
         else:
             variables.append(a)
-    return variables, first, last, dry
+    return variables, first, last, dry, scenario
 
 
 def main(argv: list[str]) -> int:
-    variables, first, last, dry = parse(argv)
+    variables, first, last, dry, scenario = parse(argv)
     if not variables:
         print(__doc__)
         return 1
     OUT.mkdir(parents=True, exist_ok=True)
 
-    files = [f for v in variables for f in search(v, first, last)]
+    files = [f for v in variables for f in search(v, first, last, scenario)]
     todo = [f for f in files if not held(OUT / f["name"])]
-    print(f"{len(files)} fichiers ESGF ({', '.join(variables)}, {first}-{last}), "
+    print(f"{len(files)} fichiers ESGF ({', '.join(variables)}, {scenario}, {first}-{last}), "
           f"{len(todo)} a telecharger, {sum(f['size'] for f in todo) / 1e9:.2f} Go", flush=True)
     if dry:
         for f in todo:
