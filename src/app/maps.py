@@ -36,7 +36,7 @@ from pathlib import Path
 import numpy as np
 import zarr
 
-from src.app.store import PERIODS, Simulation
+from src.app.store import PERIODS, Simulation, calendar_days
 from src.config import DATA
 from src.store.outlines import BOX
 
@@ -112,14 +112,21 @@ class MapStore:
         the temperatures and uint16 for rain and cloud cover, in hundredths or
         tenths: they are widened before being rescaled."""
         arr = self.arrays[source, name]
-        first = date.fromisoformat(arr.attrs["start"])
-        k0, k1 = (start - first).days, (end - first).days + 1
-        raw = arr[k0:k1][:, self.rows, self.cols]
+        raw = self._days(source, arr, start, end)[:, self.rows, self.cols]
         missing = raw == arr.attrs["_FillValue"]
         tenths = np.round(raw.astype("float64") * (arr.attrs["scale_factor"] / 0.1))
         tenths[missing] = FILL
         return tenths.astype("<i2")
 
+    def _days(self, source, arr, start, end, box=(slice(None), slice(None))) -> np.ndarray:
+        """Days start..end of arr over box, in the order of the trial calendar (src.app.store.CALENDAR) for CORDEX."""
+        first = date.fromisoformat(arr.attrs["start"])
+        k0, k1 = (start - first).days, (end - first).days + 1
+        if source == "cordex":
+            order = calendar_days(first, arr.shape[0])
+            if order is not None:
+                return arr.get_orthogonal_selection((order[k0:k1], *box))
+        return arr[(slice(k0, k1), *box)]
 
     def pressure(self, source: str, start: date, end: date) -> tuple[np.ndarray, dict]:
         """Days x rows x columns of the 0.5 deg grid over BOX, sea-level pressure
@@ -127,10 +134,8 @@ class MapStore:
         has a cell without value (outside the CORDEX domain); and the grid: the
         centre of its north-west block and its step, in degrees."""
         arr = self.arrays[source, PRESSURE]
-        first = date.fromisoformat(arr.attrs["start"])
-        k0, k1 = (start - first).days, (end - first).days + 1
         i0, i1, j0, j1 = self.box
-        raw = arr[k0:k1, i0:i1, j0:j1]
+        raw = self._days(source, arr, start, end, (slice(i0, i1), slice(j0, j1)))
         hpa = np.where(raw == arr.attrs["_FillValue"], np.nan, raw * arr.attrs["scale_factor"])
         n, ny, nx = hpa.shape
         blocks = hpa.reshape(n, ny // COARSEN, COARSEN, nx // COARSEN, COARSEN).mean(axis=(2, 4))
