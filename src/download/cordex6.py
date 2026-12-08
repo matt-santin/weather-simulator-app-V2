@@ -148,6 +148,10 @@ def fetch(f: dict) -> None:
                 h.update(chunk)
                 out.write(chunk)
     size = part.stat().st_size
+    if size < f["size"]:
+        # The node closed the transfer early without an error (often, on
+        # 2026-12-08): keep the .part, the next try resumes from it.
+        raise ValueError(f"transfert coupe ({size} octets sur {f['size']}), reprise")
     if size != f["size"] or h.hexdigest() != f["sha256"]:
         part.unlink()
         raise ValueError(f"taille ou SHA256 differents ({size} octets)")
