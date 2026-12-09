@@ -6,6 +6,10 @@
     mpi   MPI-ESM1-2-HR r1i1p1f1 / ICON-CLM-202407-1-1 (CLMcom-DWD), EUR-12,
           historical then ssp370 (docs/choix_modele_cmip6.md): the run the
           site serves
+    mpi585  the same run, historical then ssp585: the reordered year
+          calendar draws on both scenarios (figures/climat/calendrier_tracc.py).
+          Its historical years are those of mpi, so it reads their remapped
+          files from the mpi folders instead of remapping them again
     rca4  EC-EARTH r12i1p1 / SMHI-RCA4, EUR-11, historical then rcp45: the
           former run, its serving store kept on the drive
 
@@ -50,6 +54,15 @@ class Model:
     institute: str  # of the regional model
     scenario_label: str
     provider: str  # where the files were downloaded from
+    # Prefix of another run's remapped folders that hold the historical years,
+    # when they are the same simulation ("" for none).
+    hist_out: str = ""
+
+    def remapped_dir(self, suffix: str, year: int) -> Path:
+        """Folder on the drive of the remapped files of that year (suffix
+        "_025" or "_010")."""
+        prefix = self.hist_out if self.hist_out and year <= self.hist_end else self.out
+        return ARCHIVE / "cordex" / (prefix + suffix)
 
     def yearly(self, name: str, year: int) -> str:
         exp = "historical" if year <= self.hist_end else self.scenario
@@ -99,6 +112,13 @@ MODELS = {
                  driving="MPI-ESM1-2-HR", driving_id="MPI-ESM1-2-HR", member="r1i1p1f1",
                  regional="ICON-CLM", regional_id="ICON-CLM-202407-1-1", institute="CLMcom-DWD",
                  scenario_label="SSP3-7.0", provider="ESGF (DKRZ)"),
+    "mpi585": Model("mpi585", "EUR-12", ARCHIVE / "cordex" / "eur12_mpi-esm1-2-hr_icon-clm",
+                    "MPI-ESM1-2-HR_{exp}_r1i1p1f1_CLMcom-DWD_ICON-CLM-202407-1-1_v1-r1",
+                    2014, "ssp585", "eur12_mpi585", "mpi585",
+                    driving="MPI-ESM1-2-HR", driving_id="MPI-ESM1-2-HR", member="r1i1p1f1",
+                    regional="ICON-CLM", regional_id="ICON-CLM-202407-1-1",
+                    institute="CLMcom-DWD", scenario_label="SSP5-8.5",
+                    provider="ESGF (DKRZ)", hist_out="eur12_mpi"),
 }
 
 MODEL = MODELS[os.environ.get("WSA_MODEL", "mpi")]

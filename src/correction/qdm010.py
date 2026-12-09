@@ -128,7 +128,8 @@ def load_weights() -> tuple[sp.csr_matrix, np.ndarray]:
 
 
 def remapped(name: str, year: int) -> Path:
-    return REMAPPED / yearly(name, year)
+    # Historical years shared with another run are read from its folder.
+    return MODEL.remapped_dir("_010", year) / yearly(name, year)
 
 
 def remap_year(name: str, year: int, w: sp.csr_matrix, keep: np.ndarray,

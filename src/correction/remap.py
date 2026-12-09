@@ -51,7 +51,8 @@ source = MODEL.source
 
 
 def target(name: str, year: int) -> Path:
-    return OUT / yearly(name, year)
+    # Historical years shared with another run are read from its folder.
+    return MODEL.remapped_dir("_025", year) / yearly(name, year)
 
 
 def to_geographic(rlat: np.ndarray, rlon: np.ndarray, plat: float, plon: float):
