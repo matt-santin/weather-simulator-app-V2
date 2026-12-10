@@ -33,17 +33,20 @@ W = {"NEU": 0.34, "WCE": 0.41, "EEU": 0.04, "MED": 0.21}  # mailles E-OBS (retar
 ZONES = ["Europe", "France", "NEU", "WCE", "EEU", "MED"]
 CIBLES = range(2026, 2101)
 SCEN = ["ssp370", "ssp585"]
+REF_SCEN = "ssp370"  # scénario de la référence européenne (décidé le 10/12/2026 ; ssp585 : 34 modèles au lieu de 26)
 
 
 def ref_europe():
-    """Référence de l'Europe : par modèle CMIP6, réchauffement des quatre régions pondéré par W, puis médiane et
-    17-83 % ; ramené à 1976-2005 par MPI-ESM1-2-HR (comme figures/climat/retard_europe_moyenne.py)."""
+    """Référence de l'Europe : par modèle CMIP6 sous REF_SCEN, réchauffement des quatre régions pondéré par W au
+    franchissement de chaque niveau global, puis médiane et 17-83 % des modèles qui le franchissent ; ramené à
+    1976-2005 par MPI-ESM1-2-HR (comme figures/climat/retard_europe_moyenne.py). Sous ssp370, 29 modèles de
+    l'Atlas, dont 26 atteignent +3 °C (figures/climat/reference_scenarios.py)."""
     R = C.R
     w = pd.Series(W)
-    modeles = sorted({f.name.split("_")[1] for f in (R.ATLAS / "CMIP6_tas_land").glob("CMIP6_*_ssp585_*.csv")})
+    modeles = sorted({f.name.split("_")[1] for f in (R.ATLAS / "CMIP6_tas_land").glob(f"CMIP6_*_{REF_SCEN}_*.csv")})
     rep = {}
     for mo in modeles:
-        s = R.serie_atlas(mo, "ssp585")
+        s = R.serie_atlas(mo, REF_SCEN)
         a = s - s.loc[1850:1900].mean()
         eu = (a[list(W)] * w).sum(1)
         r_eu, r_w = eu.rolling(20, center=True).mean(), a.world.rolling(20, center=True).mean()
