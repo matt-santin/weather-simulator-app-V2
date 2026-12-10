@@ -770,6 +770,38 @@ Deux propriétés de la méthode, chiffrées sur ces séries fabriquées (pas de
 
 Non couverts : les lectures et écritures de fichiers, la boucle par mois et par année de `main`, `qdm010.py` (mêmes fonctions de calcul), `remap.py`, `reference.py`.
 
+## 13. MPI / ICON sous SSP5-8.5 (10/12/2026)
+
+Le calendrier recalé (décision du 7/12/2026, `figures/climat/calendrier_tracc.py`) puise les années servies dans les deux scénarios de la même simulation, SSP3-7.0 et SSP5-8.5. SSP5-8.5 (2015-2100, 15 variables, 270 fichiers, 215,9 Go, `data/cordex/eur12_mpi-esm1-2-hr_icon-clm/PROVENANCE.md`) est corrigé exactement comme SSP3-7.0 : mêmes méthodes, mêmes références (E-OBS pour les températures, ERA5 pour le reste), même calage 1970-2014.
+
+### Mise en œuvre
+
+- `WSA_MODEL=mpi585` (`src/correction/models.py`) : sorties dans `LaCie/.../cordex/eur12_mpi585_*`, tables dans `data/correction/mpi585/`. Les années 1970-2014 remappées sont celles de `mpi` (`historical` est commun), lues dans `eur12_mpi_025` et `eur12_mpi_010` sans être recopiées.
+- Lot `data/correction/mpi585/lot.sh`, du 9/12/2026 à 16 h 21 au 10/12/2026 à 9 h 10 : remappage à 0,25° (5 à 6 min par variable sur 2015-2100), QDM à 0,25° (30 à 44 min par variable), `derive` (`tn_tx`, `huss`, `rsus`), remappage à 0,1° (13 min par variable), QDM à 0,1° (1 h 40 à 1 h 50 par variable), `swap` (1 h). Journaux dans `data/correction/mpi585/journaux/`.
+- Échanges Tn/Tx sur 1970-2100 : 2,69 millions à 0,25°, 2,71 millions à 0,1° (SSP3-7.0 : 2,43 et 2,58 millions).
+
+### Contrôles
+
+`data/correction/mpi585/controle.py` (`tables`, `series`, `bilan`), sorties `controle_tables.log`, `series.csv`, `bilan.csv`, `bilan.log`.
+
+- **Tables de calage** : les 17 tables (14 à 0,25°, 3 à 0,1°) sont identiques à celles de SSP3-7.0, écart maximal nul.
+- **Changement gardé** : moyennes Europe (toutes les mailles) et France (boîte 42,3-51,1 N, 4,8 W-8,2 E), année, DJF et JJA, une année sur deux de 1985-2014, 2041-2070 et 2071-2100, brut et corrigé, dans les deux scénarios. Le QDM garde le changement du modèle quantile par quantile : le changement corrigé doit suivre le brut, de la même façon dans les deux scénarios.
+
+Changement 2071-2100 contre 1985-2014, Europe, année (K ; % pour `pr`, `huss`, `clt`, `sfcWind`, `rsds`, `rsus`, `evspsbl`) :
+
+| Variable | SSP3-7.0 brut | SSP3-7.0 corrigé | SSP5-8.5 brut | SSP5-8.5 corrigé |
+|---|---|---|---|---|
+| `tas` 0,25° | +2,83 | +2,82 | +3,40 | +3,38 |
+| `tasmax` 0,1° | +3,36 | +3,34 | +3,98 | +3,95 |
+| `tasmin` 0,1° | +3,52 | +3,51 | +4,22 | +4,21 |
+| `pr` | −0,4 % | −0,5 % | +0,8 % | +0,6 % |
+| `pr`, JJA | −4,0 % | −5,5 % | −2,1 % | −4,4 % |
+| `huss` | +17,1 % | +17,7 % | +21,7 % | +22,2 % |
+
+Différence entre les deux scénarios de l'effet de la correction sur le changement (corrigé moins brut de SSP5-8.5, moins celui de SSP3-7.0), plus grande valeur sur les deux zones et les trois saisons : températures 0,03 K au plus ; `ps`, `psl` 0,02 hPa ; `hurs` 0,04 point ; `clt` 0,09 point de % ; `rlds` 0,08 W m⁻² ; `zg500` 0,5 m ; `sfcWind` 0,3 point de % ; `rsus` 0,3 ; `huss` 0,5 ; `rsds` 0,5 (France, DJF) ; `pr` 0,8 (Europe, JJA). La correction amplifie l'assèchement d'été dans les deux scénarios (section 12, mécanisme de l'occurrence), un peu plus sous SSP5-8.5 (−2,4 points contre −1,5).
+
+Les moyennes sont calculées en double précision : en simple précision, la moyenne de xarray (avec `bottleneck` 1.6) dérive sur des millions de valeurs (fichier annuel entier à 0,25° : 23,1 °C au lieu de 10,1 °C).
+
 ## Fichiers
 
 | Fichier | Contenu |
@@ -806,3 +838,5 @@ Non couverts : les lectures et écritures de fichiers, la boucle par mois et par
 | `LaCie/.../cordex/eur12_mpi_025_qdm_eobs/`, `eur12_mpi_010_qdm_eobs/` | MPI / ICON, températures corrigées contre E-OBS : `tas`, `tasmax`, `tasmin` |
 | `data/correction/mpi/eobs_ref/`, `eobs_land/`, `eobs/` | masques, diagnostics, journaux du lot `lot_eobs.sh` et contrôles |
 | `data/stations/` | séries de stations (Montsouris, Pontarlier) et listes ECA&D, voir `PROVENANCE.md` |
+| `data/correction/mpi585/` | MPI / ICON SSP5-8.5 : tables, lot `lot.sh`, journaux, contrôles `controle.py` (section 13) |
+| `LaCie/.../cordex/eur12_mpi585_025/`, `_025_qdm/`, `_025_qdm_eobs/`, `_010/`, `_010_qdm_eobs/` | MPI / ICON SSP5-8.5, 2015-2100 remappé, et corrigé sur 1970-2100 |
