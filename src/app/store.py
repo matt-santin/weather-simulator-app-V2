@@ -3,15 +3,10 @@
 Two sources, each serving one period:
 
 - era5: the ERA5 reanalysis, 1970-2025, days that happened;
-- cordex: corrected CORDEX from 21/12/2025 to 2100, a plausible trajectory,
-  not a forecast. Its years are reordered on a European warming target
-  (src.store.build, figures/climat/calendrier_tirage.py): from 2026 each served
-  year is one model year, from 21/12 of the year before to 20/12.
+- cordex: corrected CORDEX, 2027-2100, a plausible trajectory, not a forecast.
 
-The periods overlap from 21 to 31/12/2025 (decided 10/12/2026): a search held
-whole by ERA5 reads ERA5 (the year 2025, December 2025), any other one CORDEX
-(the winter 2025-2026, which starts on 21/12/2025). PERIODS lists ERA5 first,
-and every reader takes the first period that holds the dates.
+2026 is served by neither: the year is not over in ERA5, and CORDEX there
+would show a fictional weather for a year the visitor remembers.
 
 Two grids. Everything at 0.25 deg; the temperatures also at 0.1 deg, over
 land (era5land and cordex010), which keeps the relief the coarse grid smooths. A place takes its temperatures from the
@@ -104,15 +99,10 @@ class Period:
     def holds(self, start: date, end: date) -> bool:
         return self.start <= start and end <= self.end
 
-    @property
-    def first_year(self) -> int:
-        """The first year the period holds whole (2026 for CORDEX)."""
-        return self.start.year if (self.start.month, self.start.day) == (1, 1) else self.start.year + 1
-
 
 PERIODS = (
     Period("era5", date(1970, 1, 1), date(2025, 12, 31)),
-    Period("cordex", date(2025, 12, 21), date(2100, 12, 31)),
+    Period("cordex", date(2027, 1, 1), date(2100, 12, 31)),
 )
 
 

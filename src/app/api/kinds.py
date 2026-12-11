@@ -12,10 +12,10 @@ Each epoch is ranked on its own, on the raw values: within an epoch of 40 or
 falls mostly late in the century), a simplification accepted on 5/11/2026.
 The old climate is past data (E-OBS for the temperatures), the future climate
 the corrected simulation; the new climate mixes both (2011-2025, then
-2026-2050), and the corrected model being cooler than the past data over
+2027-2050), and the corrected model being cooler than the past data over
 2015-2025, its ranking mixes variability and that step (origin null). A year
-whose dates fall outside one served period (a winter running into 2101) is
-left out; the winter 2025, from 21/12/2025, is simulated. Epochs, share and criterion are choices of this project
+whose dates fall outside one served period (2026, a winter running into 2026
+or 2101) is left out. Epochs, share and criterion are choices of this project
 (4 and 5/11/2026).
 
 Each epoch also names its two extreme days over the same dates (7/11/2026): the

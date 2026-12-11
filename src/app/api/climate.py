@@ -2,8 +2,8 @@
 
 The window is centred on the year of the search (the year of its middle day),
 and never mixes two sources: it is shifted to stay inside the served period
-that holds that year (ERA5 1970-2025, corrected CORDEX 2026-2100, whole
-years). 2020 gives 2011-2025, 2030 gives 2026-2040, 2098 gives 2086-2100.
+that holds that year (ERA5 1970-2025, corrected CORDEX 2027-2100). 2020 gives
+2011-2025, 2030 gives 2027-2041, 2098 gives 2086-2100.
 
 With each set of twelve months, its Köppen-Geiger class (src.app.domain.koppen),
 computed on the very means drawn: 15 years for the window, 30 for the reference.
@@ -54,11 +54,11 @@ def source(store: Store, name: str, cell: Cell) -> str:
 
 def window(year: int) -> tuple[Period, int, int] | None:
     """The served period holding ``year``, and the SPAN years drawn from it."""
-    period = next((p for p in PERIODS if p.first_year <= year <= p.end.year), None)
+    period = next((p for p in PERIODS if p.start.year <= year <= p.end.year), None)
     if period is None:
         return None
     first = year - SPAN // 2
-    first = max(period.first_year, min(first, period.end.year - SPAN + 1))
+    first = max(period.start.year, min(first, period.end.year - SPAN + 1))
     return period, first, first + SPAN - 1
 
 

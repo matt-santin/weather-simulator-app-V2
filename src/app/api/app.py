@@ -88,7 +88,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="Météo 2100",
     summary="Météo journalière : réanalyse ERA5 et observations E-OBS (1970-2025), simulation CORDEX corrigée "
-    "(2026-2100). Ce n'est pas une prévision.",
+    "(2027-2100). Ce n'est pas une prévision.",
     lifespan=lifespan,
 )
 
@@ -159,7 +159,7 @@ class EpochInfo(BaseModel):
 
 
 class SimulationInfo(BaseModel):
-    """The CORDEX run served from 21/12/2025, as the store describes it."""
+    """The CORDEX run served from 2027, as the store describes it."""
 
     model: str
     source: str
