@@ -49,13 +49,27 @@ Every array built from CORDEX carries the description of its run in the
 attribute `simulation` (Model.simulation): the site reads the name of the
 model, the scenario and the calibration period there, and refuses to start if
 the CORDEX arrays do not all describe the same run.
+
+Reordered calendar (figures/climat/calendrier_tirage.py, docs/choix_modele_cmip6.md):
+the CORDEX groups serve MPI-ESM1-2-HR / ICON-CLM in its own order up to
+20/12/2025, then one model year per served year, drawn from SSP3-7.0 (mpi) and
+SSP5-8.5 (mpi585) in the order of CALENDAR. A block runs from 21/12 of the year
+before to 20/12 (31/12 for 2100), in the served calendar as in the model's.
+Model years up to 2014 are historical, read from mpi in both scenarios. Each
+source is a list of pieces of yearly files in served order (parts); the blocks
+go with the arrays in the attribute `calendar`. Values are copied, never changed.
+
+    WSA_STORE=data/serve/point_new.zarr python -m src.store.build cordex tasmax
+    python -m src.store.build cordex tasmax --lignes 120-159   trial on a band
 """
 
 import logging
+import os
 import shutil
 import sys
 import time
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Callable
 
 import dask.array
@@ -67,13 +81,18 @@ import zarr
 from zarr.codecs import BloscCodec
 from zarr.codecs.numcodecs import Delta
 
-from src.config import ARCHIVE, DATA
+from src.config import ARCHIVE, DATA, ROOT
 from src.correction import qdm010
-from src.correction.models import MODEL
+from src.correction.models import MODEL, MODELS
 from src.correction.qdm import ERA5_DAILY, TEMPS, YEARS, out
 from src.correction.remap import yearly
 
-STORE = DATA / "serve" / "point.zarr"
+STORE = Path(os.environ.get("WSA_STORE", DATA / "serve" / "point.zarr"))
+CALENDAR = ROOT / "figures" / "climat" / "calendrier_final.csv"
+OWN_END = pd.Timestamp("2025-12-20")  # last day served in the run's own order
+SCENARIO_MODEL = {"ssp370": "mpi", "ssp585": "mpi585"}
+SCENARIO_LABEL = {"ssp370": "SSP3-7.0", "ssp585": "SSP5-8.5"}
+ROWS: tuple[int, int] | None = None  # --lignes: build only these latitudes (trial)
 CHUNK = 2   # cells per chunk, in latitude and longitude
 SHARD = 20  # cells per shard, idem
 BAND = 2 * SHARD  # latitudes read at a time
@@ -158,6 +177,86 @@ class Source:
     convert: Callable[[str], Callable]  # variable to its conversion
     fine: bool = False  # 0.1 deg grid, temperatures only
     simulated: bool = False  # CORDEX: the run's description goes with the data
+
+
+@dataclass(frozen=True)
+class Part:
+    """Days first:stop (0-based) of one yearly file, served in a row."""
+    path: Path
+    year: int  # of the file
+    first: int
+    stop: int
+
+
+def model_file(fine: bool, name: str, model: str, year: int) -> Path:
+    """Corrected yearly file of a run (src.correction.qdm.out, qdm010.OUT)."""
+    m = MODELS[model]
+    suffix = "_010_qdm_eobs" if fine else "_025_qdm_eobs" if name in TEMPS else "_025_qdm"
+    return ARCHIVE / "cordex" / (m.out + suffix) / m.yearly(name, year)
+
+
+def calendar() -> pd.DataFrame:
+    """Blocks of the reordered calendar, one per served year from 2026, checked:
+    consecutive served years, served and model blocks of equal length, the
+    served block from 21/12 of the year before to 20/12 (31/12 for the last)."""
+    cal = pd.read_csv(CALENDAR, parse_dates=["debut", "fin"])
+    if list(cal.annee) != list(range(OWN_END.year + 1, YEARS[-1] + 1)):
+        raise ValueError("calendrier : annees servies non consecutives")
+    for r in cal.itertuples():
+        start = pd.Timestamp(f"{r.annee - 1}-12-21")
+        end = pd.Timestamp(f"{r.annee}-12-31" if r.annee == YEARS[-1] else f"{r.annee}-12-20")
+        if (r.fin - r.debut) != (end - start) or r.debut.year != r.annee_modele - 1 \
+                or r.debut.strftime("%m-%d") != "12-21" or r.scenario not in SCENARIO_MODEL:
+            raise ValueError(f"calendrier {r.annee} : bloc {r.debut.date()}-{r.fin.date()} invalide")
+    return cal
+
+
+def calendar_parts(fine: bool, name: str) -> list[Part]:
+    """Served days 1970-2100 as pieces of the runs' yearly files: own order up
+    to OWN_END, then the blocks of the calendar. No model day twice among the
+    blocks; SSP3-7.0 years 2015-2025 drawn by the calendar are also served in
+    the own order before OWN_END, a period the site shows from ERA5."""
+    def piece(model: str, a: pd.Timestamp, b: pd.Timestamp) -> Part:
+        if a.year <= MODELS[model].hist_end:
+            model = "mpi"  # historical: the same simulation in both scenarios
+        return Part(model_file(fine, name, model, a.year), a.year, a.dayofyear - 1, b.dayofyear)
+
+    parts = [piece("mpi", pd.Timestamp(f"{y}-01-01"), pd.Timestamp(f"{y}-12-31"))
+             for y in range(YEARS[0], OWN_END.year)]
+    parts.append(piece("mpi", pd.Timestamp(f"{OWN_END.year}-01-01"), OWN_END))
+    own = len(parts)
+    for r in calendar().itertuples():
+        a = r.debut
+        while a <= r.fin:
+            b = min(r.fin, pd.Timestamp(f"{a.year}-12-31"))
+            parts.append(piece(SCENARIO_MODEL[r.scenario], a, b))
+            a = b + pd.Timedelta(days=1)
+    seen = set()
+    for p in parts[own:]:
+        for d in range(p.first, p.stop):
+            if (p.path, d) in seen:
+                raise ValueError(f"calendrier : jour {d} de {p.path.name} servi deux fois")
+            seen.add((p.path, d))
+    return parts
+
+
+def calendar_attr() -> dict:
+    """The blocks as the site reads them (attribute `calendar`)."""
+    return {"own_end": OWN_END.strftime("%Y-%m-%d"), "file": "figures/climat/calendrier_final.csv",
+            "blocks": [{"year": int(r.annee), "scenario": SCENARIO_LABEL[r.scenario],
+                        "model_year": int(r.annee_modele),
+                        "start": f"{r.annee - 1}-12-21", "end": f"{r.annee}-{r.fin:%m-%d}",
+                        "model_start": f"{r.debut:%Y-%m-%d}", "model_end": f"{r.fin:%Y-%m-%d}"}
+                       for r in calendar().itertuples()]}
+
+
+def parts(src: str, name: str) -> list[Part]:
+    """What the served days of a group are made of, in order."""
+    s = SOURCES[src]
+    if s.simulated:
+        return calendar_parts(s.fine, name)
+    return [Part(s.path(name, y), y, 0, 366 if y % 4 == 0 and (y % 100 or y % 400 == 0) else 365)
+            for y in s.years]
 
 
 SOURCES = {
@@ -272,12 +371,16 @@ def grid(src: str, name: str) -> tuple[pd.DatetimeIndex, np.ndarray, np.ndarray]
     days = pd.date_range(f"{s.years[0]}-01-01", f"{s.years[-1]}-12-31", freq="D")
     with xr.open_dataset(grid_file(s.fine)) as ds:
         lat, lon = ds.latitude.values, ds.longitude.values
-    for y in s.years:
-        with xr.open_dataset(s.path(name, y)) as ds:
-            if not ds.time.to_index().normalize().equals(days[days.year == y]):
-                raise ValueError(f"{src} {name} {y} : jours manquants ou en trop")
+    ps = parts(src, name)
+    if sum(p.stop - p.first for p in ps) != len(days):
+        raise ValueError(f"{src} {name} : {sum(p.stop - p.first for p in ps)} jours servis, {len(days)} attendus")
+    for path, y in sorted({(p.path, p.year) for p in ps}):
+        with xr.open_dataset(path) as ds:
+            full = pd.date_range(f"{y}-01-01", f"{y}-12-31", freq="D")
+            if not ds.time.to_index().normalize().equals(full):
+                raise ValueError(f"{path.name} : jours manquants ou en trop")
             if not (np.array_equal(ds.latitude.values, lat) and np.array_equal(ds.longitude.values, lon)):
-                raise ValueError(f"{src} {name} {y} : grille differente de CORDEX")
+                raise ValueError(f"{path.name} : grille differente de CORDEX")
     return days, lat, lon
 
 
@@ -318,39 +421,44 @@ def band(src: str, name: str, i0: int, i1: int, inside: np.ndarray) -> np.ndarra
     info = np.iinfo(v.dtype)
     # The fill value is reserved: the minimum of int16, the maximum of uint16.
     low, high = (info.min + 1, info.max) if v.dtype == "int16" else (info.min, info.max - 1)
-    parts = []
-    for y in s.years:
-        with netCDF4.Dataset(s.path(name, y)) as ds:
+    out = []
+    for p in parts(src, name):
+        with netCDF4.Dataset(p.path) as ds:
             var = ds[s.field(name)]
             var.set_auto_mask(False)
-            x = s.convert(name)(var[:, i0:i1, :])
+            x = s.convert(name)(var[p.first:p.stop, i0:i1, :])
         q = np.round(x / v.step)
         ok = np.isfinite(q) & inside[i0:i1]
         if (q[ok] < low).any() or (q[ok] > high).any():
-            raise ValueError(f"{src} {name} {y} lignes {i0}-{i1} : valeurs hors de la plage de "
+            raise ValueError(f"{src} {name} {p.path.name} lignes {i0}-{i1} : valeurs hors de la plage de "
                              f"{v.dtype} ({np.nanmin(x):.2f} a {np.nanmax(x):.2f} {v.units})")
-        parts.append(np.where(ok, q, fill(v.dtype)).astype(v.dtype))
-    return np.concatenate(parts)
+        out.append(np.where(ok, q, fill(v.dtype)).astype(v.dtype))
+    return np.concatenate(out)
 
 
 def verify(src: str, name: str, inside: np.ndarray, n: int = 200) -> float:
     """Largest gap between the store, read through xarray, and the yearly
-    files, over n random (point, year) pairs where the point has data."""
+    files, over n random (point, piece) pairs where the point has data. The
+    pieces follow the calendar: half of them are drawn after OWN_END."""
     s = SOURCES[src]
     rng = np.random.default_rng(0)
     store = xr.open_zarr(STORE, group=src, consolidated=False)[name]
+    ps = parts(src, name)
+    offsets = np.cumsum([0] + [p.stop - p.first for p in ps])
+    late = [k for k in range(len(ps)) if offsets[k] >= (OWN_END - pd.Timestamp(f"{YEARS[0]}-01-01")).days + 1]
+    rows = range(*ROWS) if ROWS else range(inside.shape[0])
     worst = 0.0
-    for _ in range(n):
-        y = int(rng.choice(s.years))
-        with xr.open_dataset(s.path(name, y)) as ds:
-            ref = ds[s.field(name)]
-            i, j = rng.integers(ref.shape[1]), rng.integers(ref.shape[2])
-            a = s.convert(name)(ref[:, i, j].values.astype("float64"))
+    for t in range(n):
+        k = int(rng.choice(late if late and t % 2 else len(ps)))
+        p = ps[k]
+        i, j = int(rng.choice(rows)), int(rng.integers(inside.shape[1]))
+        with xr.open_dataset(p.path) as ds:
+            a = s.convert(name)(ds[s.field(name)][p.first:p.stop, i, j].values.astype("float64"))
         if not inside[i, j]:
             a[:] = np.nan
-        b = store.sel(time=str(y))[:, i, j].values
+        b = store[offsets[k]:offsets[k + 1], i, j].values
         if not np.array_equal(np.isnan(a), np.isnan(b)):
-            raise ValueError(f"{src} {name} {y} ({i}, {j}) : mailles vides differentes")
+            raise ValueError(f"{src} {name} {p.path.name} ({i}, {j}) : mailles vides differentes")
         if np.isfinite(a).any():
             worst = max(worst, float(np.nanmax(np.abs(a - b))))
     return worst
@@ -365,7 +473,8 @@ def build(src: str, name: str) -> None:
     log.info("%s %s : %d jours, %d x %d mailles%s, reference %s", src, name, len(days), len(lat), len(lon),
              f", {MODEL.driving} / {MODEL.regional}" if SOURCES[src].simulated else "",
              reference(SOURCES[src].fine, name)["name"])
-    for i0 in range(0, len(lat), BAND):
+    first, last = ROWS if ROWS else (0, len(lat))
+    for i0 in range(first - first % BAND, last, BAND):
         i1 = min(i0 + BAND, len(lat))
         arr[:, i0:i1, :] = band(src, name, i0, i1, inside)
         log.info("%s %s : lignes %d-%d ecrites, %.0f s", src, name, i0, i1 - 1, time.time() - t0)
@@ -375,7 +484,8 @@ def build(src: str, name: str) -> None:
     if worst > step / 2 + 1e-4:
         raise ValueError(f"{src} {name} : ecart maximal {worst:.4f}, au-dela de {step / 2}")
     if SOURCES[src].simulated:
-        arr.attrs["simulation"] = MODEL.simulation()
+        arr.attrs["simulation"] = MODELS["mpi"].simulation() | {"scenario": "SSP3-7.0, SSP5-8.5"}
+        arr.attrs["calendar"] = calendar_attr()
     arr.attrs["reference"] = reference(SOURCES[src].fine, name)
     arr.attrs["built"] = time.strftime("%Y-%m-%d %H:%M")
     log.info("%s %s : %.2f Go, ecart maximal au fichier source %.4f %s, %.0f min",
@@ -383,6 +493,15 @@ def build(src: str, name: str) -> None:
 
 
 def main(argv: list[str]) -> int:
+    global ROWS
+    if "--lignes" in argv:
+        k = argv.index("--lignes")
+        a, b = argv[k + 1].split("-")
+        ROWS = (int(a), int(b) + 1)
+        argv = argv[:k] + argv[k + 2:]
+    if MODEL.key != "mpi":
+        print("Le calendrier recale ne sert que MPI / ICON (WSA_MODEL=mpi)")
+        return 1
     src, names = (argv[0], argv[1:]) if argv else (None, [])
     known = LAND_FIELD if src in SOURCES and SOURCES[src].fine else VARS
     unknown = [n for n in names if n not in known]

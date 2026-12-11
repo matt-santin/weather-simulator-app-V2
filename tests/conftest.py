@@ -148,8 +148,8 @@ def store_path(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return path
 
 
-MAP_SOURCES = {"era5": date(1970, 1, 1), "cordex": date(2027, 1, 1)}
-MAP_DAYS = {"era5": 20454, "cordex": 27028}
+MAP_SOURCES = {"era5": date(1970, 1, 1), "cordex": date(2025, 12, 21)}
+MAP_DAYS = {"era5": 20454, "cordex": 27404}
 
 
 @pytest.fixture(scope="session")

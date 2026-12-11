@@ -32,7 +32,7 @@ def test_config_serves_the_two_periods(client: TestClient) -> None:
     assert config["coverage_end"] == "2100-12-31"
     assert config["periods"] == [
         {"start": "1970-01-01", "end": "2025-12-31", "origin": "observed"},
-        {"start": "2027-01-01", "end": "2100-12-31", "origin": "simulated"},
+        {"start": "2025-12-21", "end": "2100-12-31", "origin": "simulated"},
     ]
     assert config["max_days"] == 92
     assert config["normals"] == [
@@ -58,7 +58,7 @@ def test_a_future_range_is_cordex_and_says_so(client: TestClient) -> None:
     series = days(client, "2044-06-21", "2044-09-20").json()
     assert series["has_simulated"] is True
     assert {d["origin"] for d in series["days"]} == {"simulated"}
-    assert series["grid"]["projection_start"] == "2027-01-01"
+    assert series["grid"]["projection_start"] == "2025-12-21"
     assert series["grid"]["step"] == 0.25
     assert series["grid"]["temperature_step"] == 0.1
     assert series["grid"]["reference"] == "E-OBS (températures), ERA5"
@@ -115,9 +115,7 @@ def test_a_place_without_a_fine_cell_is_served_at_025(client: TestClient) -> Non
 @pytest.mark.parametrize(
     ("start", "end"),
     [
-        ("2026-07-01", "2026-07-14"),  # between the two periods
-        ("2025-12-15", "2026-01-10"),  # straddling the end of ERA5
-        ("2026-12-20", "2027-01-10"),  # straddling the start of CORDEX
+        ("2025-12-15", "2026-01-10"),  # straddling the end of ERA5, starting before CORDEX
         ("1969-12-20", "1970-01-10"),  # before the first
         ("2100-12-20", "2101-01-10"),  # after the last
     ],
@@ -127,7 +125,7 @@ def test_a_range_outside_one_period_is_refused_whole(client: TestClient, start, 
     assert response.status_code == 400
     message = response.json()["message"]
     assert message.startswith("Données indisponibles")
-    assert "1970-2025 et 2027-2100" in message
+    assert "1970-2025 et 2026-2100" in message
 
 
 def test_more_than_a_season_is_refused(client: TestClient) -> None:
@@ -200,7 +198,7 @@ def test_the_normals_follow_the_rules_of_a_search(client: TestClient) -> None:
                                                  "start": "2044-06-21", "end": "2044-06-23"})
     assert outside.status_code == days(client, "2044-06-21", "2044-06-23",
                                        {"latitude": 46.0, "longitude": 5.0}).status_code != 200
-    unavailable = client.get("/api/normals", params={**GRENOBLE, "start": "2026-06-21", "end": "2026-06-23"})
+    unavailable = client.get("/api/normals", params={**GRENOBLE, "start": "2025-12-15", "end": "2026-01-10"})
     assert unavailable.status_code != 200
 
 
@@ -226,7 +224,7 @@ def test_an_unknown_reference_period_is_refused(client: TestClient) -> None:
 
 @pytest.mark.parametrize(("year", "first", "last", "origin"), [
     (1985, 1978, 1992, "observed"), (1972, 1970, 1984, "observed"), (2020, 2011, 2025, "observed"),
-    (2030, 2027, 2041, "simulated"), (2084, 2077, 2091, "simulated"), (2098, 2086, 2100, "simulated"),
+    (2025, 2011, 2025, "observed"), (2026, 2026, 2040, "simulated"), (2030, 2026, 2040, "simulated"), (2084, 2077, 2091, "simulated"), (2098, 2086, 2100, "simulated"),
 ])
 def test_the_climate_window_is_15_years_inside_one_source(year, first, last, origin) -> None:
     from src.app.api import climate
@@ -266,7 +264,7 @@ def test_the_climate_diagram_follows_the_reference(client: TestClient) -> None:
                                                 "reference": 1971}).json()
     assert answer["window"]["start_year"] == 1978 and answer["window"]["source"] == "E-OBS (températures), ERA5"
     assert (answer["reference"]["start_year"], answer["reference"]["end_year"]) == (1971, 2000)
-    refused = client.get("/api/climate", params={**GRENOBLE, "start": "2026-06-21", "end": "2026-06-23"})
+    refused = client.get("/api/climate", params={**GRENOBLE, "start": "2025-12-15", "end": "2026-01-10"})
     assert refused.status_code != 200
 
 
@@ -290,7 +288,7 @@ def test_every_year_from_1970_to_2100(client: TestClient) -> None:
     answer = response.json()
     by_year = {y["year"]: y for y in answer["years"]}
     assert sorted(by_year) == list(range(1970, 2101))
-    assert by_year[2026]["origin"] is None and by_year[2026]["temperature_mean"] is None
+    assert by_year[2025]["origin"] == "observed" and by_year[2026]["origin"] == "simulated"
     assert by_year[1985]["origin"] == "observed" and by_year[2085]["origin"] == "simulated"
 
     # By brute force on the small store: tas from the 0.1 deg cell, ERA5 then CORDEX.
@@ -307,12 +305,17 @@ def test_every_year_from_1970_to_2100(client: TestClient) -> None:
     assert by_year[2085]["temperature_anomaly"] == pytest.approx(mean("cordex", 2085) - normal, abs=0.11)
 
 
-def test_a_winter_running_into_2026_has_no_values(client: TestClient) -> None:
+def test_the_winter_2025_is_simulated_and_the_year_2025_observed(client: TestClient) -> None:
+    """ERA5 and CORDEX overlap from 21 to 31/12/2025: what ERA5 holds whole is ERA5."""
     answer = client.get("/api/years", params={**GRENOBLE, "start": "2044-12-21", "end": "2045-03-20"}).json()
     by_year = {y["year"]: y for y in answer["years"]}
-    assert by_year[2025]["temperature_mean"] is None  # 21/12/2025 to 20/03/2026
+    assert by_year[2025]["origin"] == "simulated"  # 21/12/2025 to 20/03/2026
+    assert by_year[2024]["origin"] == "observed"
     assert by_year[2100]["temperature_mean"] is None  # runs into 2101
-    assert by_year[2024]["temperature_mean"] is not None
+    december = client.get("/api/years", params={**GRENOBLE, "start": "2044-12-01", "end": "2044-12-31"}).json()
+    assert {y["year"]: y for y in december["years"]}[2025]["origin"] == "observed"
+    assert days(client, "2025-12-21", "2025-12-31").json()["has_simulated"] is False
+    assert days(client, "2025-12-21", "2026-01-10").json()["has_simulated"] is True
 
 
 def test_kinds_split_20_60_20() -> None:
@@ -333,11 +336,11 @@ def test_the_seasons_of_each_epoch_are_ranked_by_tasmax(client: TestClient) -> N
     assert list(epochs) == ["old", "new", "future"]
     today, later = epochs["old"], epochs["future"]
     assert today["origin"] == "observed" and later["origin"] == "simulated"
-    assert epochs["new"]["origin"] is None  # 2011-2025 past, 2027-2050 simulated
+    assert epochs["new"]["origin"] is None  # 2011-2025 past, 2026-2050 simulated
     assert sorted(today["cool"] + today["normal"] + today["warm"]) == list(range(1970, 2011))
     assert (len(today["cool"]), len(today["warm"])) == (8, 8)
     new = epochs["new"]["cool"] + epochs["new"]["normal"] + epochs["new"]["warm"]
-    assert 2026 not in new and len(new) == 39
+    assert 2026 in new and len(new) == 40
     values = {int(y): v for y, v in today["values"].items()}
     assert max(values[y] for y in today["cool"]) <= min(values[y] for y in today["normal"])
     assert max(values[y] for y in today["normal"]) <= min(values[y] for y in today["warm"])
@@ -352,11 +355,11 @@ def test_the_seasons_of_each_epoch_are_ranked_by_tasmax(client: TestClient) -> N
         mean("cordex", 2070), abs=0.051)
 
 
-def test_the_winters_running_into_2026_or_2101_are_left_out(client: TestClient) -> None:
+def test_the_winters_running_into_2101_are_left_out(client: TestClient) -> None:
     answer = client.get("/api/kinds", params={**GRENOBLE, "start": "2030-12-21", "end": "2031-03-20"}).json()
     epochs = {e["id"]: e for e in answer["epochs"]}
     new = epochs["new"]["cool"] + epochs["new"]["normal"] + epochs["new"]["warm"]
-    assert 2025 not in new and 2026 not in new and 2024 in new and 2027 in new
+    assert 2025 in new and 2026 in new and 2024 in new and len(new) == 40
     end = epochs["future"]["cool"] + epochs["future"]["normal"] + epochs["future"]["warm"]
     assert 2100 not in end and 2099 in end
 
@@ -394,7 +397,7 @@ def test_a_map_is_days_by_cells_in_tenths(map_client: TestClient) -> None:
     assert response.headers["x-origin"] == "simulated" and response.headers["x-start"] == "2044-07-14"
     values = np.frombuffer(response.content, dtype="<i2").reshape(3, 24)
     rows = map_client.get("/api/map/cells").json()["rows"]
-    k = (date(2044, 7, 14) - date(2027, 1, 1)).days % 3000
+    k = (date(2044, 7, 14) - date(2025, 12, 21)).days % 3000
     # Hundredths in the store, tenths on the wire.
     assert values[0].tolist() == [round((k + 10 * r) / 10) for r in rows]
     assert values[1, 0] - values[0, 0] in (0, 1)
@@ -403,7 +406,7 @@ def test_a_map_is_days_by_cells_in_tenths(map_client: TestClient) -> None:
 def test_a_map_follows_the_rules_of_a_search(map_client: TestClient) -> None:
     past = map_client.get("/api/map/tasmax", params={"start": "1985-07-14", "end": "1985-07-14"})
     assert past.headers["x-origin"] == "observed"
-    assert map_client.get("/api/map/tasmax", params={"start": "2026-07-01", "end": "2026-07-02"}).status_code == 400
+    assert map_client.get("/api/map/tasmax", params={"start": "2025-12-15", "end": "2026-01-10"}).status_code == 400
     assert map_client.get("/api/map/tasmax", params={"start": "2044-01-01", "end": "2044-06-30"}).status_code == 400
     assert map_client.get("/api/map/sfcWind", params={"start": "2044-07-01", "end": "2044-07-02"}).status_code == 404
 
@@ -419,7 +422,7 @@ def test_without_a_map_store_the_maps_say_so(client: TestClient) -> None:
 def test_rain_maps_are_tenths_of_a_mm_and_unbuilt_variables_are_absent(map_client: TestClient) -> None:
     import numpy as np
     assert map_client.get("/api/map/cells").json()["variables"] == ["tasmax", "pr", "soil_anomaly"]
-    response = map_client.get("/api/map/pr", params={"start": "2027-01-01", "end": "2027-01-02"})
+    response = map_client.get("/api/map/pr", params={"start": "1970-01-01", "end": "1970-01-02"})
     values = np.frombuffer(response.content, dtype="<i2").reshape(2, 24)
     assert (values[0] == -32768).all()  # no value on the first day
     assert (values[1] == 1).all()  # day index 1, 0.1 mm
@@ -428,7 +431,7 @@ def test_rain_maps_are_tenths_of_a_mm_and_unbuilt_variables_are_absent(map_clien
 
 def test_soil_anomaly_maps_are_signed_tenths_of_a_point(map_client: TestClient) -> None:
     import numpy as np
-    response = map_client.get("/api/map/soil_anomaly", params={"start": "2027-01-01", "end": "2027-01-03"})
+    response = map_client.get("/api/map/soil_anomaly", params={"start": "1970-01-01", "end": "1970-01-03"})
     values = np.frombuffer(response.content, dtype="<i2").reshape(3, 24)
     assert (values[0] == -32768).all()  # no value on the first day
     assert (values[2] == -20).all()  # -2 points
@@ -549,7 +552,7 @@ def test_isobars_are_the_pressure_of_the_box_at_half_a_degree(map_client: TestCl
     assert (float(h["x-north"]), float(h["x-west"]), float(h["x-step"])) == (45.875, 5.125, 0.5)
     assert h["x-origin"] == "simulated"
     values = np.frombuffer(response.content, dtype="<i2").reshape(2, 2, 2)
-    k = (date(2044, 7, 14) - date(2027, 1, 1)).days % 100
+    k = (date(2044, 7, 14) - date(2025, 12, 21)).days % 100
     assert values[0, 0, 0] == -32768  # the north-west block holds a cell without value
     # Tenths of a hPa, 1000 hPa + day + the column: blocks of 0.5 and 2.5 hPa,
     # then 1-2-1 smoothed, a missing neighbour left out. The rows are equal, so
@@ -557,7 +560,7 @@ def test_isobars_are_the_pressure_of_the_box_at_half_a_degree(map_client: TestCl
     assert values[0, 1, 1] == 10000 + 10 * k + 18
     assert values[0, 1, 0] == 10000 + 10 * k + 12  # (2 x 0.5 + 2.5) / 3
     assert values[0, 0, 1] == 10000 + 10 * k + 25  # its western neighbour is missing
-    assert map_client.get("/api/map/isobars", params={"start": "2026-07-01", "end": "2026-07-02"}).status_code == 400
+    assert map_client.get("/api/map/isobars", params={"start": "2025-12-15", "end": "2026-01-10"}).status_code == 400
 
 
 def test_isobars_are_not_a_variable_of_the_menu(map_client: TestClient) -> None:

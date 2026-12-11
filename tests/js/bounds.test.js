@@ -19,7 +19,7 @@ const CONFIG = {
   coverage_end: "2100-12-31",
   periods: [
     { start: "1970-01-01", end: "2025-12-31", origin: "observed" },
-    { start: "2027-01-01", end: "2100-12-31", origin: "simulated" },
+    { start: "2025-12-21", end: "2100-12-31", origin: "simulated" },
   ],
   max_days: 92,
 };
@@ -49,17 +49,22 @@ describe("what the form refuses", () => {
     assert.match(refuse({ start: "2100-12-01", end: "2101-01-01" }, CONFIG), /1970 à 2100/);
   });
 
-  it("refuses a range between the two periods, or straddling one of their ends", () => {
-    const unavailable = /Données indisponibles.*1970 à 2025, 2027 à 2100/;
-    assert.match(refuse({ start: "2026-07-01", end: "2026-07-14" }, CONFIG), unavailable);
+  it("refuses a range held whole by neither period, naming the years each holds whole", () => {
+    const unavailable = /Données indisponibles.*1970 à 2025, 2026 à 2100/;
     assert.match(refuse({ start: "2025-12-01", end: "2026-01-31" }, CONFIG), unavailable);
-    assert.match(refuse({ start: "2026-12-01", end: "2027-01-31" }, CONFIG), unavailable);
+    assert.match(refuse({ start: "2025-12-20", end: "2026-01-01" }, CONFIG), unavailable);
+  });
+
+  it("lets through the eleven days both periods hold, and what either holds whole", () => {
+    assert.equal(refuse({ start: "2025-12-01", end: "2025-12-31" }, CONFIG), null);
+    assert.equal(refuse({ start: "2025-12-21", end: "2026-03-20" }, CONFIG), null);
+    assert.equal(refuse({ start: "2026-07-01", end: "2026-07-14" }, CONFIG), null);
   });
 
   it("accepts the bounds themselves", () => {
     assert.equal(refuse({ start: "1970-01-01", end: "1970-01-31" }, CONFIG), null);
     assert.equal(refuse({ start: "2025-12-01", end: "2025-12-31" }, CONFIG), null);
-    assert.equal(refuse({ start: "2027-01-01", end: "2027-01-31" }, CONFIG), null);
+    assert.equal(refuse({ start: "2025-12-21", end: "2026-01-31" }, CONFIG), null);
     assert.equal(refuse({ start: "2100-12-01", end: "2100-12-31" }, CONFIG), null);
   });
 

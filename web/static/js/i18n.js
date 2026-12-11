@@ -495,7 +495,7 @@ export const texts = {
     legendCold: "+ froid",
     legendNear: "Normale",
     legendWarm: "+ chaud",
-    legendSimulated: "Simulation (2027-2100)",
+    legendSimulated: "Simulation (2026-2100)",
     legendNone: "Indisponible",
     temperature: {
       much_colder: "bien plus froid",
@@ -543,7 +543,7 @@ export const texts = {
       "Les classes présentes sont listées à droite.",
     observed: "Données passées : réanalyse ERA5, températures E-OBS.",
     simulated: (scenario) =>
-      `Simulation climatique corrigée${scenario ? `, scénario ${scenario}` : ""} : ` +
+      `Simulation climatique corrigée${scenario ? `, scénarios ${scenario}` : ""} : ` +
       "un climat plausible, pas une prévision.",
     legend: "Classes (en grisé : absentes de la période affichée)",
     classLine: (period, code, name) => `${period} : ${name ? `${name} (${code})` : code}`,
@@ -584,7 +584,7 @@ export const texts = {
     year: "Année",
     // The simulation is the one /api/config names (the store's), never written here.
     simulated: (simulation) =>
-      "Les journées après 2026 viennent d'une simulation climatique, sous le scénario " +
+      "Les journées à partir de 2026 viennent d'une simulation climatique, sous les scénarios " +
       `${simulation.scenario} : une météo plausible pour la saison et le climat de son ` +
       "époque, pas le temps qu'il fera ce jour-là.",
     play: "Lecture",
@@ -605,7 +605,7 @@ export const texts = {
       "Valeurs journalières sur les mailles terrestres de 0,25° (environ 28 km) : " +
       "températures maximale et minimale, cumul de précipitations, nébulosité moyenne. " +
       "1970-2025 : réanalyse ERA5, températures E-OBS (ERA5 là où il manque). " +
-      `2027-2100 : CORDEX ${simulation.domain} ` +
+      `2026-2100 : CORDEX ${simulation.domain} ` +
       `(${simulation.driving} / ${simulation.regional}) corrigé ` +
       "contre ces mêmes données. Un jour de pluie compte au moins 1 mm (DRIAS, Météo-France). " +
       (isobars

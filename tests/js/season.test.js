@@ -24,7 +24,7 @@ const CONFIG = {
   coverage_end: "2100-12-31",
   periods: [
     { start: "1970-01-01", end: "2025-12-31", origin: "observed" },
-    { start: "2027-01-01", end: "2100-12-31", origin: "simulated" },
+    { start: "2025-12-21", end: "2100-12-31", origin: "simulated" },
   ],
 };
 
@@ -209,22 +209,21 @@ describe("the dates one season covers", () => {
 });
 
 describe("the years a season can be asked for", () => {
-  it("offers every year of both periods to the three that stay inside one", () => {
+  it("offers every year to the three that stay inside one", () => {
     for (const name of ["spring", "summer", "autumn"]) {
       const years = yearsFor(name, north.latitude, CONFIG);
       assert.equal(years.at(0), 1970);
       assert.equal(years.at(-1), 2100);
-      assert.ok(years.includes(2025) && years.includes(2027));
-      assert.ok(!years.includes(2026));
-      assert.equal(years.length, 56 + 74);
+      assert.ok(years.includes(2025) && years.includes(2026));
+      assert.equal(years.length, 131);
     }
   });
 
   it("withholds from winter the years whose far end falls outside a period", () => {
-    // Winter 2025 ends on 20 March 2026, winter 2100 on 20 March 2101: offering
-    // them would be offering a refusal.
+    // Winter 2025 (21 December 2025 to 20 March 2026) is simulated; winter 2100
+    // ends on 20 March 2101: offering it would be offering a refusal.
     const years = yearsFor("winter", north.latitude, CONFIG);
-    assert.ok(years.includes(2024) && !years.includes(2025));
+    assert.ok(years.includes(2024) && years.includes(2025));
     assert.equal(years.at(-1), 2099);
   });
 

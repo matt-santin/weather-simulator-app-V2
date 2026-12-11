@@ -3,10 +3,15 @@
 Two sources, each serving one period:
 
 - era5: the ERA5 reanalysis, 1970-2025, days that happened;
-- cordex: corrected CORDEX, 2027-2100, a plausible trajectory, not a forecast.
+- cordex: corrected CORDEX from 21/12/2025 to 2100, a plausible trajectory,
+  not a forecast. Its years are reordered on a European warming target
+  (src.store.build, figures/climat/calendrier_tirage.py): from 2026 each served
+  year is one model year, from 21/12 of the year before to 20/12.
 
-2026 is served by neither: the year is not over in ERA5, and CORDEX there
-would show a fictional weather for a year the visitor remembers.
+The periods overlap from 21 to 31/12/2025 (decided 10/12/2026): a search held
+whole by ERA5 reads ERA5 (the year 2025, December 2025), any other one CORDEX
+(the winter 2025-2026, which starts on 21/12/2025). PERIODS lists ERA5 first,
+and every reader takes the first period that holds the dates.
 
 Two grids. Everything at 0.25 deg; the temperatures also at 0.1 deg, over
 land (era5land and cordex010), which keeps the relief the coarse grid smooths. A place takes its temperatures from the
@@ -50,7 +55,6 @@ next call (KEPT series, the least recently used dropped first).
 
 from __future__ import annotations
 
-import functools
 import os
 import threading
 from collections import OrderedDict
@@ -65,35 +69,6 @@ from src.app.domain import altitude, thresholds
 from src.config import DATA
 
 STORE = Path(os.environ.get("WSA_STORE", DATA / "serve" / "point.zarr"))
-# Trial (figures/climat/coutures.py): a CSV (annee, annee_modele) serving each CORDEX year from another year of the
-# same run. Unset: the run in its own order.
-CALENDAR = os.environ.get("WSA_CALENDRIER")
-
-
-@functools.lru_cache(maxsize=4)
-def calendar_days(first: date, n: int) -> np.ndarray | None:
-    """For the n days from `first`, the index of the day actually read: the same day of the year in the model
-    year the calendar serves (29 February of a common year read as the 28th, and skipped the other way)."""
-    if not CALENDAR:
-        return None
-    import csv
-
-    with open(CALENDAR) as f:
-        years = {int(r["annee"]): int(r["annee_modele"]) for r in csv.DictReader(f)}
-    out = np.arange(n)
-    for k in range(n):
-        day = first + timedelta(days=k)
-        model = years.get(day.year)
-        if model is None:
-            continue
-        try:
-            source = day.replace(year=model)
-        except ValueError:  # 29 February, model year not a leap year
-            source = date(model, 2, 28)
-        out[k] = (source - first).days
-    if out.min() < 0 or out.max() >= n:
-        raise RuntimeError(f"{CALENDAR}: annee hors du stockage")
-    return out
 
 # Stored name to the field of the daily record.
 FIELDS = {
@@ -129,10 +104,15 @@ class Period:
     def holds(self, start: date, end: date) -> bool:
         return self.start <= start and end <= self.end
 
+    @property
+    def first_year(self) -> int:
+        """The first year the period holds whole (2026 for CORDEX)."""
+        return self.start.year if (self.start.month, self.start.day) == (1, 1) else self.start.year + 1
+
 
 PERIODS = (
     Period("era5", date(1970, 1, 1), date(2025, 12, 31)),
-    Period("cordex", date(2027, 1, 1), date(2100, 12, 31)),
+    Period("cordex", date(2025, 12, 21), date(2100, 12, 31)),
 )
 
 
@@ -203,7 +183,6 @@ class Store:
         self.arrays: dict[str, dict[str, zarr.Array]] = {}
         self.packing: dict[tuple[str, str], tuple[float, int]] = {}  # scale, fill value
         self._kept: OrderedDict[tuple, np.ndarray] = OrderedDict()
-        self.order: dict[str, np.ndarray] = {}
         self._lock = threading.Lock()
         self.first: dict[str, date] = {}
         for period in PERIODS:
@@ -245,10 +224,6 @@ class Store:
         if time.attrs["units"] != "days since 1970-01-01 00:00:00":
             raise RuntimeError(f"{path}: {source}/time, unite {time.attrs['units']}")
         self.first[source] = EPOCH + timedelta(days=int(time[0]))
-        if source in ("cordex", FINE["cordex"]):
-            order = calendar_days(self.first[source], time.shape[0])
-            if order is not None:
-                self.order[source] = order
         last = EPOCH + timedelta(days=int(time[-1]))
         if self.first[source] > period.start or last < period.end:
             raise RuntimeError(f"{path}: {source} couvre {self.first[source]}..{last}, "
@@ -403,8 +378,6 @@ class Store:
                 return found
         # Read outside the lock: two visitors must not wait on each other's disk.
         found = self.arrays[source][name][:, at[0], at[1]]
-        if source in self.order:
-            found = found[self.order[source]]
         with self._lock:
             self._kept[key] = found
             while len(self._kept) > KEPT:

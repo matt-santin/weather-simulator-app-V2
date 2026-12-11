@@ -44,9 +44,18 @@ export function refuse({ start, end }, config) {
   return null;
 }
 
-/** The served periods as the visitor reads them: "1970 à 2025, 2027 à 2100". */
+/**
+ * The served periods as the visitor reads them: "1970 à 2025, 2026 à 2100".
+ * A period is named by the years it holds whole: the simulation starts on
+ * 21 December 2025, its first whole year is 2026 (src.app.store.PERIODS).
+ */
 export function periodsText(config) {
   return config.periods
-    .map((p) => texts.form.period(p.start.slice(0, 4), p.end.slice(0, 4)))
+    .map((p) => texts.form.period(String(firstYear(p.start)), p.end.slice(0, 4)))
     .join(", ");
+}
+
+function firstYear(start) {
+  const year = Number(start.slice(0, 4));
+  return start.slice(5) === "01-01" ? year : year + 1;
 }

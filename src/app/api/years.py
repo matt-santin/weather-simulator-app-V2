@@ -2,7 +2,7 @@
 
 Each year carries the mean temperature (tas) and the rain over the same
 calendar dates as the search, its source (ERA5 to 2025, corrected CORDEX from
-2027), and how it compares with a reference period of the normals
+21/12/2025: a winter 2025 is simulated, src.app.store.PERIODS), and how it compares with a reference period of the normals
 (normals.REFERENCES), always ERA5:
 
 - temperature: the anomaly, in degrees and in standard deviations of the
@@ -13,8 +13,8 @@ calendar dates as the search, its source (ERA5 to 2025, corrected CORDEX from
 
 The thresholds are a choice of this project, not a standard.
 
-A year whose dates fall outside one served period (2026, a winter running into
-2026 or past 2100) is listed with no values.
+A year whose dates fall outside one served period (a range straddling
+21/12/2025, a winter running past 2100) is listed with no values.
 """
 
 from __future__ import annotations
@@ -55,7 +55,7 @@ def whole(store: Store, cell: Cell, names: tuple[str, ...]) -> list[tuple]:
 def season(series: list[tuple], start: date, end: date, year: int):
     """The dates of the search in ``year``, cut out of ``series`` (whole): first
     day, last day, source and {name: values}. Source and values are None when
-    no served period holds the dates (2026, a winter running into it or past 2100)."""
+    no served period holds the dates (straddling 21/12/2025, or past 2100)."""
     first, last = shifted(start, end, year)
     for period, values in series:
         if period.holds(first, last):
